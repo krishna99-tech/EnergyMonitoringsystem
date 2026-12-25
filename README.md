@@ -1,66 +1,52 @@
-# Energy Monitoring System - Energy Calculation & Handover Guide
+# ELFORGE Energy Monitoring System
 
-This document explains the methodology used by the **ELFORGE Energy Monitoring System** to calculate energy consumption, perform shift-wise reporting, and operate the interactive dashboard.
-
-> For complete documentation including API endpoints and architecture, see [UPDATE_README.md](file:///c:/Users/vakav/virtualpy/elforge_updating/UPDATE_README.md).
+An industrial 3-phase energy monitoring platform for real-time telemetry collection, shift-wise consumption tracking, interactive analytics, and Excel/CSV reporting across **Selec MFM384** energy meters.
 
 ---
 
-## 1. Overview
+## Project Structure & Documentation
 
-The system tracks **Cumulative Energy (kWh)** directly from the **MFM384 Energy Meter**. This value is a running total that does not reset daily. To determine how much energy was used during a specific timeframe (like a shift), the system calculates the **increase** between readings.
+If you need detailed setup, operational, or hardware instructions, please refer to the dedicated READMEs inside each folder:
 
----
-
-## 2. Calculation Methodology
-
-The system uses a **Delta Accumulation** approach to ensure accuracy even if there are network outages or data gaps.
-
-### The Algorithm:
-
-1. **Sort Records**: All records for the selected date range and shift are sorted in chronological order (oldest to newest).
-2. **Calculate Delta**: For every consecutive pair of readings:
-   $$\text{Delta} = \text{Reading}_{current} - \text{Reading}_{previous}$$
-3. **Filter Anomalies**:
-   - If **$0 < \text{Delta} < 10000$**: The energy increased (power was consumed). This delta is added to the running total and attributed to the current reading's shift.
-   - If **$\text{Delta} \le 0$ or $\text{Delta} \ge 10000$**: This is ignored to prevent corrupted totals from meter resets or communication glitches.
-4. **Final Result**: The sum of all valid Deltas is the total energy consumed during that period.
-
----
-
-## 3. Shift Breakdown
-
-Energy consumption is automatically attributed to a shift based on the **Timestamp** of the reading.
-
-| Shift | Start Time | End Time |
+| Folder | Purpose | Documentation |
 | :--- | :--- | :--- |
-| **Shift A** (Morning) | 06:30 (06:30 AM) | 14:29:59 (02:29 PM) |
-| **Shift B** (Evening) | 14:30 (02:30 PM) | 22:29:59 (10:29 PM) |
-| **Shift C** (Night) | 22:30 (10:30 PM) | 06:29:59 (06:29 AM) |
+| **`Documentation/`** | Application architecture, startup steps, web access, `devices.json`, and port configuration | [Documentation/README.md](Documentation/README.md) |
+| **`firmware/`** | ESP32 Modbus RTU firmware, RS485 wiring, MFM384 register map, and slave simulators | [firmware/README.md](firmware/README.md) |
+| **`templates/`** | Web dashboard HTML pages (`devices`, `dashboard`, `gauges`, `trends`, `reports`, `alerts`, `settings`) | — |
+| **`static/`** | Frontend stylesheets, JavaScript helpers, fonts, and brand images | — |
+| **`logs/`** | Runtime output and error logs (`app.log`, `app_err.log`) created by `start.bat` | — |
 
-> [!NOTE]
-> Consumption is attributed to the shift in which the **End** of the consumption interval occurred. For example, if energy is consumed between 06:29 and 06:31, that energy will be counted towards **Shift A**.
-
----
-
-## 4. Where to Find Calculations in the Application
-
-### 1. Live Dashboard (`/dashboard`)
-* **Shift Consumption Cards**: Dedicated KPI cards for Shift A, Shift B, Shift C, and Total Consumed kWh.
-* **Active Shift Indicator**: Displays the current active shift badge based on real-time server time.
-* **Shift Distribution Chart**: Visual bar chart comparing Shift A, B, and C consumption.
-* **Consumption Timeline Chart**: Interactive trend graph showing interval consumption over time.
-* **Table Summary Footer**: At the bottom of the data table, the `<tfoot>` summarizes Total Period Consumption and individual shift totals.
-
-### 2. Shift Analytics & Reports Hub (`/reports`)
-* Comprehensive shift-level reporting dashboard with customizable date ranges and quick presets.
-* **Daily Shift Stacked Bar Chart** and **Shift Share Doughnut Chart**.
-* Full date-wise breakdown table with shift totals and % shares.
-* Direct **CSV** and **Excel** export downloads.
-
-### 3. CSV & Excel Export
-* Detailed reports sectioned by machine with per-slave shift breakdowns and global shift summaries.
+### Root Files
+- `app.py` — Main Flask web server and UDP telemetry receiver
+- `devices.json` — Machine/slave ID to display-name mapping
+- `energy.db` — SQLite telemetry database
+- `requirements.txt` — Python dependencies
+- `start.bat` — Windows headless background launcher (logs to `logs/app.log` & `logs/app_err.log`)
+- `stop.bat` — Stops the headless background application
+- `simulate_sensors.py` — Software sensor simulator for local testing
 
 ---
 
-_Designed & Developed by Vel Tech University, Chennai & Advanced Energy Monitoring Systems_
+## System Overview
+
+1. **Data Collection**: ESP32 nodes read electrical parameters (Voltage, Current, Power Factor, Frequency, and Cumulative kWh) from MFM384 meters over RS485 and transmit them over Wi-Fi (UDP) along with periodic keepalive heartbeats.
+2. **Shift & Production Day Tracking**: Readings are automatically grouped into industrial production days (**06:30 AM to 06:30 AM next day**) and attributed to three shifts:
+   - **Shift A (Morning)**: `06:30 AM – 02:30 PM`
+   - **Shift B (Evening)**: `02:30 PM – 10:30 PM`
+   - **Shift C (Night)**: `10:30 PM – 06:30 AM`
+3. **Energy Calculation**: Consumption is calculated from the cumulative meter readings by summing positive interval increases across consecutive records, ignoring resets or anomalous jumps.
+
+---
+
+## Application Views
+
+- **Home / Devices (`/`, `/devices`)**: Live machine cards showing online/offline status, signal strength, and latest electrical readings.
+- **Dashboard (`/dashboard`)**: Shift-wise consumption KPIs, distribution bar chart, 24-hour production timeline, and live/filtered data table.
+- **Analog Gauges (`/gauges`)**: Real-time radial dials for energy, power factor, frequency, phase voltages, and phase currents.
+- **Trend Charts (`/trends`)**: Smoothed multi-parameter historical waveforms across customizable date ranges and shifts.
+- **Reports (`/reports`)**: Shift-level analytics, daily breakdown tables, and downloadable Excel (`.xlsx`) reports.
+
+---
+
+_For full instructions on starting the server, accessing the web UI, updating `devices.json`, or changing ports, see [Documentation/README.md](Documentation/README.md)._
+_For ESP32 hardware wiring and flashing instructions, see [firmware/README.md](firmware/README.md)._
